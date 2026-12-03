@@ -87,6 +87,7 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { SideThreadRail } from "@/components/side-thread-rail";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
@@ -137,7 +138,6 @@ import { currentUserThinkingOpen, setAllUserThinkingOpen } from "@/components/th
  * on the whole transcript, centered (globals.css .lh-transcript-column).
  * Full (unset) is exactly the full-bleed column above.
  */
-const COLUMN = "lh-transcript-column mx-auto w-full px-6";
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 // The DOCK container's fixed width (46rem, questionCardGeometry at the
 // root font size — with its horizontal chrome, px-4 + the shell's 1px
@@ -1013,16 +1013,31 @@ export function Chat({
 		});
 	}, [recording.finishFor, sideThread.state?.threadId, sideThread.close]);
 	const openSideThread = useCallback((args: SideThreadOpenArgs) => {
+		// A passage selection opens the note RAIL where it lives (wide layouts);
+		// narrow layouts keep the floating companion. Explicit callers (composer
+		// button, dock→session jumps) keep whatever mode the thread already had.
+		const railFits = typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
+		const mode = args.mode ?? (args.anchor.kind === "range" ? (railFits ? "rail" : "popover") : undefined);
+		const next = mode ? { ...args, mode } : args;
 		const navigation = ++sideNavigation.current;
 		const current = sideThread.state;
 		const source = args.sourceMessageId ?? args.passage?.sourceMessageId ?? (args.questionCallId ? nativeMessages.find((message) => message.role === "assistant" &&
 			message.content.some((block) => block.type === "toolCall" && block.id === args.questionCallId))?.id : undefined);
 		if (current && current.segmentId !== sideSegmentId(nativeMessages, source) && recording.active && recording.destinationId === `side:${current.threadId}`) {
 			void recording.finishFor(`side:${current.threadId}`).then(() => {
-				if (navigation === sideNavigation.current) sideThread.open(args);
+				if (navigation === sideNavigation.current) sideThread.open(next);
 			});
-		} else sideThread.open(args);
+		} else sideThread.open(next);
 	}, [nativeMessages, recording.active, recording.destinationId, recording.finishFor, sideThread.open, sideThread.state]);
+	const openThreadInRail = useCallback((thread: { anchor: { messageId: string } }) => {
+		openSideThread({
+			sourceMessageId: thread.anchor.messageId,
+			// The rail positions by the thread's own anchor; this element is only
+			// the floating companion's fallback placement.
+			anchor: { kind: "element", element: document.body },
+			mode: "rail",
+		});
+	}, [openSideThread]);
 	const goToCurrentSideStep = sideThread.state && sideThread.currentSegmentId && sideThread.state.segmentId !== sideThread.currentSegmentId
 		? () => openSideThread({ sourceMessageId: sideThread.currentSegmentId!, anchor: sideThread.state!.anchor }) : undefined;
 	const sideDictationFor = (id: string) => {
@@ -1256,7 +1271,7 @@ export function Chat({
 	// Figure focus (2026-10-07): the figure card's fullscreen button — same
 	// overlay shell as mermaid, but carrying the raw svg + the card's invert
 	// state so the fullscreen view stays faithful to the toggled card.
-	const [figureFocus, setFigureFocus] = useState<{ svg: string; inverted: boolean } | { image: SessionImage } | null>(null);
+	const [figureFocus, setFigureFocus] = useState<{ svg: string; inverted: boolean; inline?: boolean } | { image: SessionImage } | null>(null);
 
 	// Overlay mirrors for the layered-Esc gate (owner 2026-10-04): the
 	// lh:kbd-abort-turn handler reads these at EVENT time — declared here
@@ -1619,7 +1634,7 @@ export function Chat({
 		<SessionMermaidContext.Provider
 			value={{
 				openMermaid: setMermaidFocus,
-				openFigure: (svg, inverted) => setFigureFocus({ svg, inverted }),
+				openFigure: (svg, inverted, inline) => setFigureFocus({ svg, inverted, inline }),
 				openImage: image => setFigureFocus({ image }),
 			}}
 		>
@@ -1763,7 +1778,12 @@ export function Chat({
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<ConversationContent className="min-h-full gap-0 p-0">
-						<div data-session-find-root="" className={`${COLUMN} flex flex-1 flex-col gap-4 pt-4`}>
+						<div data-session-find-root="" className="flex w-full flex-1 flex-col pt-4">
+							{/* The transcript column and the NOTE RAIL are one centered row:
+							    the rail only exists at ≥1280px, and the row's max-width
+							    budget grows for it (globals.css .lh-transcript-notes-row). */}
+							<div className="lh-transcript-notes-row mx-auto flex w-full justify-center gap-6 px-6">
+								<div className="lh-transcript-column flex min-w-0 flex-1 flex-col gap-4">
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
 									title="New session"
@@ -2031,9 +2051,24 @@ export function Chat({
 											Retry
 										</Button>
 									)}
-								</div>
+									</div>
 							)}
+							</div>
+
+							<SideThreadRail
+								transcript={transcriptElement}
+								threads={sideThread.threads}
+								state={sideThread.state}
+								draftFor={sideThread.draftFor}
+								onDraftChange={sideThread.saveDraft}
+								onAsk={(text, retry) => sideThread.ask(text, retry, sideThread.state?.threadId)}
+								onStop={sideThread.stop}
+								onOpenThread={openThreadInRail}
+								onClose={closeSideThread}
+								onExpand={sideThread.expand}
+							/>
 						</div>
+					</div>
 
 						{/* The dock's reserved tail (DockOverlay reports its height):
 						    keeps at-rest transcript content scrolling fully clear of

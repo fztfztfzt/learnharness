@@ -42,7 +42,9 @@ export interface SessionImage {
 
 export const SessionMermaidContext = createContext<{
 	openMermaid: (chart: string) => void;
-	openFigure: (svg: string, inverted: boolean) => void;
+	/** `inline`: the svg was rebuilt by our admission boundary and follows the
+	 *  page's theme variables — render it in the document, not as an image. */
+	openFigure: (svg: string, inverted: boolean, inline?: boolean) => void;
 	openImage?: (image: SessionImage) => void;
 } | null>(null);
 
@@ -87,12 +89,15 @@ export function MermaidOverlay({
 	svg: rawSvg,
 	image,
 	inverted = false,
+	inline = false,
 	onClose,
 }: {
 	chart?: string;
 	svg?: string;
 	image?: SessionImage;
 	inverted?: boolean;
+	/** The svg is already sanitized markup that must inherit page CSS. */
+	inline?: boolean;
 	onClose: () => void;
 }) {
 	// ── chart render (own instance, own ids); figure mode uses the raw svg ──
@@ -291,13 +296,23 @@ export function MermaidOverlay({
 								// eslint-disable-next-line @next/next/no-img-element
 								<img src={image.src} alt="Submitted image" draggable={false} className="block h-auto w-full" />
 							) : rawSvg !== undefined ? (
-								<div
-									data-lh-overlay-chart
-									className="bg-white"
-									style={inverted ? { filter: "invert(1) hue-rotate(180deg)" } : undefined}
-								>
-									<SvgImage svg={svg ?? ""} className="block h-auto w-full" />
-								</div>
+								inline ? (
+									// Rebuilt by lib/figure-svg: whitelisted static markup,
+									// theme variables live in this document.
+									<div
+										data-lh-overlay-chart
+										className="[&_svg]:h-auto [&_svg]:w-full"
+										dangerouslySetInnerHTML={{ __html: rawSvg }}
+									/>
+								) : (
+									<div
+										data-lh-overlay-chart
+										className="bg-white"
+										style={inverted ? { filter: "invert(1) hue-rotate(180deg)" } : undefined}
+									>
+										<SvgImage svg={svg ?? ""} className="block h-auto w-full" />
+									</div>
+								)
 							) : (
 								<div
 									data-lh-overlay-chart

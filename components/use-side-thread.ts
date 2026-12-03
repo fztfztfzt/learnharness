@@ -9,11 +9,15 @@ import { useServerEvent, useServerResync } from "./server-events";
 
 export type SideThreadAnchor = { kind: "range"; range: Range } | { kind: "element"; element: HTMLElement } | { kind: "composer" };
 export interface SidePassage { text: string; sourceMessageId: string; selector?: Omit<TextSelector, "text"> }
+export type SideThreadMode = "popover" | "panel" | "rail";
 export interface SideThreadOpenArgs {
 	anchor: SideThreadAnchor;
 	passage?: SidePassage;
 	sourceMessageId?: string;
 	questionCallId?: string;
+	/** Where the conversation opens. `rail` keeps it in the transcript's note
+	 *  column (no floating companion); the chat decides when rail is available. */
+	mode?: SideThreadMode;
 }
 export interface SideThreadState {
 	threadId: string;
@@ -22,28 +26,30 @@ export interface SideThreadState {
 	answering: boolean;
 	streamText: string;
 	pendingPassage?: SidePassage;
-	mode: "popover" | "panel";
+	mode: SideThreadMode;
 	anchor: SideThreadAnchor;
 	error?: string;
 	failedQuestion?: string;
 }
 export type SideThreadAction =
-	| { type: "open"; segmentId: string; anchor: SideThreadAnchor; passage?: SidePassage; thread?: SideChatThread }
+	| { type: "open"; segmentId: string; anchor: SideThreadAnchor; passage?: SidePassage; thread?: SideChatThread; mode?: SideThreadMode }
 	| { type: "snapshot"; thread: SideChatThread; answering?: boolean; text?: string }
 	| { type: "start"; threadId: string }
 	| { type: "accepted"; threadId: string }
 	| { type: "text"; threadId: string; text: string }
 	| { type: "error"; threadId: string; error: string; question?: string }
 	| { type: "done"; thread: SideChatThread }
-	| { type: "mode"; mode: "popover" | "panel" }
+	| { type: "mode"; mode: SideThreadMode }
 	| { type: "close" };
 export function sideThreadReducer(state: SideThreadState | null, action: SideThreadAction): SideThreadState | null {
 	if (action.type === "close") return null;
 	if (action.type === "open") {
 		const threadId = action.thread?.id ?? `side_${action.segmentId}`;
-		if (state?.threadId === threadId) return { ...state, ...(action.passage ? { pendingPassage: action.passage } : {}) };
+		if (state?.threadId === threadId) {
+			return { ...state, mode: action.mode ?? state.mode, ...(action.passage ? { pendingPassage: action.passage } : {}) };
+		}
 		return { threadId, segmentId: action.segmentId, messages: action.thread?.messages ?? [], answering: false, streamText: "",
-			mode: state?.mode ?? "popover", anchor: action.anchor, pendingPassage: action.passage };
+			mode: action.mode ?? state?.mode ?? "popover", anchor: action.anchor, pendingPassage: action.passage };
 	}
 	if (!state) return state;
 	if (action.type === "mode") return { ...state, mode: action.mode };
@@ -150,13 +156,13 @@ export function useSideThread(chatId: string, messages: readonly LhMessage[], ge
 			.then((response) => consume(response, thread.id, token))
 			.catch((error) => { if (!controller.signal.aborted && token === connection.current?.token) dispatch({ type: "error", threadId: thread.id, error: String(error.message ?? error) }); });
 	}, [chatId, consume]);
-	const open = useCallback(({ anchor, passage, sourceMessageId, questionCallId }: SideThreadOpenArgs) => {
+	const open = useCallback(({ anchor, passage, sourceMessageId, questionCallId, mode }: SideThreadOpenArgs) => {
 		const source = sourceMessageId ?? passage?.sourceMessageId ?? (questionCallId ? messagesRef.current.find((message) => message.role === "assistant" &&
 			message.content.some((block) => block.type === "toolCall" && block.id === questionCallId))?.id : undefined);
 		const segmentId = sideSegmentId(messagesRef.current, source);
 		if (!segmentId) return;
 		const thread = threadsRef.current.find((entry) => entry.anchor.messageId === segmentId);
-		dispatch({ type: "open", segmentId, anchor, passage, thread });
+		dispatch({ type: "open", segmentId, anchor, passage, thread, mode });
 		if (thread) attach(thread);
 		else { connection.current?.controller.abort(); connection.current = null; }
 	}, [attach]);

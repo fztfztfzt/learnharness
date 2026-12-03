@@ -73,7 +73,11 @@ it("the transcript column reads the variable; unset leaves today's full-bleed co
 	const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 	assert.match(css, /\.lh-transcript-column \{\s*max-width: calc\(var\(--lh-transcript-max\) \+ 1rem\);\s*\}/);
 	const chat = readFileSync(new URL("../components/chat.tsx", import.meta.url), "utf8");
-	assert.match(chat, /const COLUMN = "lh-transcript-column mx-auto w-full px-6";/);
+	// The transcript column shares its row with the note rail (Vibe Learning
+	// port): the width variable still owns the column, and the row widens only
+	// at the rail's breakpoint.
+	assert.match(chat, /className="lh-transcript-notes-row mx-auto flex w-full justify-center gap-6 px-6"/);
+	assert.match(chat, /className="lh-transcript-column flex min-w-0 flex-1 flex-col gap-4"/);
 	assert.match(chat, /const DOCK = "mx-auto w-full max-w-\[46rem\] px-4";/);
 });
 

@@ -74,6 +74,21 @@
 	--lh-error: #ef4444;
 	--lh-success: #22c55e;
 	--lh-warning: #f59e0b;
+	/* The figure fence palette (Vibe Learning port, 2026-12-03): the ONLY
+	   color tokens a teacher-authored figure may name. Each one follows the
+	   active theme; the soft tints are derived here, not by the renderer. */
+	--lh-figure-ink: var(--foreground);
+	--lh-figure-ink-2: var(--muted-foreground);
+	--lh-figure-ink-3: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+	--lh-figure-rule: var(--border);
+	--lh-figure-sheet: var(--card);
+	--lh-figure-paper: var(--muted);
+	--lh-figure-accent: var(--lh-accent);
+	--lh-figure-accent-soft: color-mix(in srgb, var(--lh-accent) 18%, transparent);
+	--lh-figure-marker: color-mix(in srgb, var(--lh-warning) 26%, transparent);
+	--lh-figure-ok: var(--lh-success);
+	--lh-figure-r-causes: var(--lh-warning);
+	--lh-figure-r-contrast: var(--lh-error);
 	/* THE READING SIZE = the ladder's 16px rung (--text-lg). Can't be
 	   var()-linked: @theme inline inlines literals into utilities without
 	   emitting runtime vars — so this is the one documented duplication:
@@ -191,6 +206,19 @@ body {
    invalid at computed-value time and max-width falls back to none. */
 .lh-transcript-column {
 	max-width: calc(var(--lh-transcript-max) + 1rem);
+}
+
+/* The transcript + NOTE RAIL row (Vibe Learning port, 2026-12-03): the
+   column keeps its configured width; at the rail's breakpoint (xl, 1280px)
+   the row's budget grows by the rail (20rem) plus its gap. Below that this
+   is exactly the old column budget, and the rail is not rendered. */
+.lh-transcript-notes-row {
+	max-width: calc(var(--lh-transcript-max) + 1rem);
+}
+@media (min-width: 1280px) {
+	.lh-transcript-notes-row {
+		max-width: calc(var(--lh-transcript-max) + 22rem);
+	}
 }
 
 /* Session-name weight (owner, fix wave round 3): with the serif toggle
